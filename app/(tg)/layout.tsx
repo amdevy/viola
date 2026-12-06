@@ -27,7 +27,8 @@ export default function TelegramLayout({ children }: { children: React.ReactNode
       <head>
         <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
       </head>
-      <body className="antialiased">{children}</body>
+      {/* Telegram's own background, so nothing light shows around the page in a dark Telegram. */}
+      <body className="antialiased" style={{ background: "var(--tg-theme-secondary-bg-color, #F5F3EF)" }}>{children}</body>
     </html>
   );
 }

@@ -143,6 +143,7 @@ export default function TelegramAdmin() {
   if (env === "browser") {
     return (
       <Screen>
+        <div className="h-10" />
         <Notice title="Відкрийте через Telegram">
           Ця сторінка працює лише всередині бота магазину: надішліть боту /admin.
         </Notice>
@@ -152,10 +153,8 @@ export default function TelegramAdmin() {
   if (denied) {
     return (
       <Screen>
-        <Notice title="Немає доступу">
-          Ваш Telegram ID: <b>{tg()?.initDataUnsafe.user?.id ?? "—"}</b>. Щоб отримати доступ, його треба додати
-          до списку адмінів магазину (TELEGRAM_ADMIN_IDS).
-        </Notice>
+        <div className="h-10" />
+        <Notice title="Немає доступу" />
       </Screen>
     );
   }
@@ -202,7 +201,7 @@ export default function TelegramAdmin() {
 function Screen({ children }: { children?: React.ReactNode }) {
   return (
     <div
-      className="min-h-dvh bg-[var(--bg)] text-[var(--text)]"
+      className="flow-root min-h-dvh bg-[var(--bg)] text-[var(--text)]"
       style={
         {
           "--bg": "var(--tg-theme-secondary-bg-color, #F5F3EF)",
@@ -220,11 +219,11 @@ function Screen({ children }: { children?: React.ReactNode }) {
   );
 }
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+function Notice({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-4 mt-10 rounded-lg bg-[var(--card)] p-5 text-sm leading-relaxed">
-      <h1 className="mb-2 text-base font-semibold">{title}</h1>
-      <p className="text-[var(--muted)]">{children}</p>
+    <div className="mx-4 rounded-lg bg-[var(--card)] p-5 text-sm leading-relaxed">
+      <h1 className="text-base font-semibold">{title}</h1>
+      {children && <p className="mt-2 text-[var(--muted)]">{children}</p>}
     </div>
   );
 }
