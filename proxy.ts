@@ -48,6 +48,12 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
+  // Telegram Mini App — signs in with Telegram's initData, not a cookie, and
+  // has no locale.
+  if (pathname === "/tg" || pathname.startsWith("/tg/")) {
+    return NextResponse.next();
+  }
+
   // All other routes — apply locale routing
   return intlMiddleware(request);
 }

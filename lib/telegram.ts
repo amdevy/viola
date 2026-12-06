@@ -11,28 +11,57 @@ export function escapeHtml(value: unknown): string {
     .replace(/>/g, "&gt;");
 }
 
-export async function sendTelegram(text: string): Promise<boolean> {
+export type InlineKeyboard = {
+  inline_keyboard: Array<
+    Array<{ text: string; callback_data?: string; web_app?: { url: string }; url?: string }>
+  >;
+};
+
+/**
+ * Calls a Bot API method. Returns the parsed `result`, or null on any failure
+ * (logged): every caller treats Telegram as best-effort.
+ */
+export async function telegramApi<T = unknown>(
+  method: string,
+  payload: Record<string, unknown>
+): Promise<T | null> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) {
+    console.error(`telegramApi(${method}): TELEGRAM_BOT_TOKEN missing`);
+    return null;
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; result?: T; description?: string } | null;
+    if (!res.ok || !body?.ok) {
+      console.error(`telegramApi(${method}): error`, res.status, body?.description);
+      return null;
+    }
+    return body.result ?? (true as T);
+  } catch (err) {
+    console.error(`telegramApi(${method}): request failed`, err);
+    return null;
+  }
+}
+
+export async function sendTelegram(
+  text: string,
+  options: { replyMarkup?: InlineKeyboard } = {}
+): Promise<boolean> {
   const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!botToken || !chatId) {
+  if (!process.env.TELEGRAM_BOT_TOKEN || !chatId) {
     console.error("sendTelegram: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing");
     return false;
   }
-
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
-    });
-
-    if (!res.ok) {
-      console.error("sendTelegram: Telegram API error", res.status, await res.text());
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("sendTelegram: request failed", err);
-    return false;
-  }
+  const result = await telegramApi("sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    ...(options.replyMarkup && { reply_markup: options.replyMarkup }),
+  });
+  return result !== null;
 }
