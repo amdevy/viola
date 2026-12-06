@@ -23,7 +23,7 @@ export const viewport = {
 /** Root layout for the Telegram Mini App: no site header, footer or analytics. */
 export default function TelegramLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uk" className={inter.variable} data-theme="light">
+    <html lang="uk" className={inter.variable} data-theme="light" suppressHydrationWarning>
       <head>
         <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
       </head>
