@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { sendTelegram } from "@/lib/telegram";
+import { orderKeyboard } from "@/lib/telegram-orders";
 
 type OrderItemRow = {
   quantity: number;
@@ -84,15 +86,6 @@ export async function notifyPaidOrder(orderId: string): Promise<boolean> {
     .filter((line) => line !== null)
     .join("\n");
 
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
-  });
-
-  if (!res.ok) {
-    console.error("Telegram notifyPaidOrder error:", await res.text());
-    return false;
-  }
-  return true;
+  // No status buttons on a sandbox payment: there is nothing to ship.
+  return sendTelegram(text, isSandboxPayment ? {} : { replyMarkup: orderKeyboard(data.id, "paid") });
 }

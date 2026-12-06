@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { sendOrderEmail } from "@/lib/email";
 import { escapeHtml, sendTelegram } from "@/lib/telegram";
+import { orderKeyboard } from "@/lib/telegram-orders";
 import { rateLimitRequest } from "@/lib/rate-limit";
 
 type OrderItemRow = {
@@ -134,7 +135,7 @@ export async function POST(req: NextRequest) {
     .filter((line) => line !== null)
     .join("\n");
 
-  const sent = await sendTelegram(text);
+  const sent = await sendTelegram(text, { replyMarkup: orderKeyboard(order.id) });
   if (!sent) {
     return NextResponse.json({ error: "notify_failed" }, { status: 500 });
   }
