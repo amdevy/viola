@@ -106,19 +106,11 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 /** Mid-tone colours that read on both Telegram's light and dark themes. */
 const STATUS_COLOR: Record<OrderStatus, string> = {
   pending: "#F59E0B",
-  paid: "#22C55E",
+  paid: "#14B8A6",
   processing: "#3B82F6",
   shipped: "#8B5CF6",
-  delivered: "#9CA3AF",
+  delivered: "#22C55E",
   cancelled: "#EF4444",
-};
-
-/** The one obvious next step for an order, as a verb. */
-const NEXT_STEP: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
-  pending: { to: "processing", label: "Взяти в роботу" },
-  paid: { to: "processing", label: "Взяти в роботу" },
-  processing: { to: "shipped", label: "Відправлено" },
-  shipped: { to: "delivered", label: "Доставлено" },
 };
 
 function StatusBadge({ status }: { status: OrderStatus }) {
@@ -388,9 +380,15 @@ function payment(o: Order): { text: string; color?: string } {
 function OrderCard({ order: o, onStatus }: { order: Order; onStatus: (s: OrderStatus) => void }) {
   const [more, setMore] = useState(false);
   const paidMismatch = o.paid_amount !== null && Math.abs(Number(o.paid_amount) - Number(o.total)) >= 0.01;
-  const step = NEXT_STEP[o.status];
   const pay = payment(o);
-  const all: OrderStatus[] = ["pending", "processing", "shipped", "delivered", "cancelled"];
+  // "Оплачено" is set by the payment, not by hand; it is listed only while it is the current status.
+  const all: OrderStatus[] = [
+    ...(o.status === "paid" ? (["paid"] as const) : (["pending"] as const)),
+    "processing",
+    "shipped",
+    "delivered",
+    "cancelled",
+  ];
   const itemCount = o.order_items.reduce((n, i) => n + i.quantity, 0);
 
   return (
@@ -469,49 +467,42 @@ function OrderCard({ order: o, onStatus }: { order: Order; onStatus: (s: OrderSt
         </div>
       </div>
 
-      {/* One obvious next step; every other status behind "⋯". */}
+      {/* Day-to-day status changes happen under the bot's messages; here it is a correction, so it stays quiet. */}
       <div className="border-t border-[var(--line)] p-3">
-        <div className="flex gap-2">
-          {step ? (
-            <button
-              onClick={() => onStatus(step.to)}
-              className="flex-1 rounded-xl py-3 text-[15px] font-semibold text-white active:opacity-80"
-              style={{ background: STATUS_COLOR[step.to] }}
-            >
-              {step.label} →
-            </button>
-          ) : (
-            <p className="flex-1 py-3 text-center text-sm text-[var(--muted)]">
-              {o.status === "delivered" ? "Замовлення завершене" : "Замовлення скасоване"}
-            </p>
-          )}
-          <button
-            onClick={() => setMore((v) => !v)}
-            aria-label="Інший статус"
-            aria-expanded={more}
-            className={`w-12 rounded-xl text-lg font-bold ${more ? "bg-[var(--accent)] text-[var(--accent-text)]" : "bg-[var(--bg)] text-[var(--text)]"}`}
-          >
-            ⋯
-          </button>
-        </div>
+        <button
+          onClick={() => setMore((v) => !v)}
+          aria-expanded={more}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--bg)] py-2.5 text-sm font-medium text-[var(--muted)]"
+        >
+          Змінити статус
+          <span className={`transition-transform ${more ? "rotate-180" : ""}`}>▾</span>
+        </button>
         {more && (
           <div className="mt-2 grid grid-cols-2 gap-2">
-            {all
-              .filter((s) => s !== o.status)
-              .map((s) => (
+            {all.map((s) => {
+              const current = s === o.status;
+              const c = STATUS_COLOR[s];
+              return (
                 <button
                   key={s}
+                  disabled={current}
                   onClick={() => {
                     setMore(false);
                     onStatus(s);
                   }}
-                  className="flex items-center gap-2 rounded-xl bg-[var(--bg)] px-3 py-2.5 text-left text-sm font-medium"
-                  style={s === "cancelled" ? { color: STATUS_COLOR.cancelled } : undefined}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium"
+                  style={
+                    current
+                      ? { color: c, background: `color-mix(in srgb, ${c} 16%, transparent)`, boxShadow: `inset 0 0 0 1.5px ${c}` }
+                      : { background: "var(--bg)", color: s === "cancelled" ? c : undefined }
+                  }
                 >
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[s] }} />
-                  {s === "cancelled" ? "Скасувати" : STATUS_LABEL[s]}
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c }} />
+                  {s === "cancelled" && !current ? "Скасувати" : STATUS_LABEL[s]}
+                  {current && <span className="ml-auto">✓</span>}
                 </button>
-              ))}
+              );
+            })}
           </div>
         )}
       </div>
