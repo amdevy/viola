@@ -103,14 +103,36 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "Скасовано",
 };
 
-const STATUS_TONE: Record<OrderStatus, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  paid: "bg-emerald-100 text-emerald-800",
-  processing: "bg-sky-100 text-sky-800",
-  shipped: "bg-indigo-100 text-indigo-800",
-  delivered: "bg-neutral-200 text-neutral-700",
-  cancelled: "bg-red-100 text-red-700",
+/** Mid-tone colours that read on both Telegram's light and dark themes. */
+const STATUS_COLOR: Record<OrderStatus, string> = {
+  pending: "#F59E0B",
+  paid: "#22C55E",
+  processing: "#3B82F6",
+  shipped: "#8B5CF6",
+  delivered: "#9CA3AF",
+  cancelled: "#EF4444",
 };
+
+/** The one obvious next step for an order, as a verb. */
+const NEXT_STEP: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
+  pending: { to: "processing", label: "Взяти в роботу" },
+  paid: { to: "processing", label: "Взяти в роботу" },
+  processing: { to: "shipped", label: "Відправлено" },
+  shipped: { to: "delivered", label: "Доставлено" },
+};
+
+function StatusBadge({ status }: { status: OrderStatus }) {
+  const c = STATUS_COLOR[status];
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
+      style={{ color: c, background: `color-mix(in srgb, ${c} 16%, transparent)` }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: c }} />
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
 
 const uah = (n: number) => `${Number(n).toLocaleString("uk-UA")} ₴`;
 
@@ -173,24 +195,28 @@ export default function TelegramAdmin() {
             )}
           </main>
           {/* Bottom tabs: within thumb reach. */}
-          <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-2 border-t border-[var(--line)] bg-[var(--card)] pb-[env(safe-area-inset-bottom)]">
-            {(
-              [
-                ["orders", "Замовлення", "📦"],
-                ["products", "Товари", "🧴"],
-              ] as const
-            ).map(([key, label, icon]) => (
-              <button
-                key={key}
-                onClick={() => setTab(key)}
-                className={`flex flex-col items-center gap-0.5 py-2.5 text-xs font-medium ${
-                  tab === key ? "text-[var(--accent)]" : "text-[var(--muted)]"
-                }`}
-              >
-                <span className="text-lg leading-none">{icon}</span>
-                {label}
-              </button>
-            ))}
+          <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--line)] bg-[var(--card)] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["orders", "Замовлення", <IconBox key="i" />],
+                  ["products", "Товари", <IconTag key="i" />],
+                ] as const
+              ).map(([key, label, icon]) => (
+                <button
+                  key={key}
+                  onClick={() => setTab(key)}
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition-colors ${
+                    tab === key
+                      ? "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-[var(--accent)]"
+                      : "text-[var(--muted)]"
+                  }`}
+                >
+                  {icon}
+                  {label}
+                </button>
+              ))}
+            </div>
           </nav>
         </>
       )}
@@ -221,7 +247,7 @@ function Screen({ children }: { children?: React.ReactNode }) {
 
 function Notice({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-4 rounded-lg bg-[var(--card)] p-5 text-sm leading-relaxed">
+    <div className="mx-4 rounded-2xl bg-[var(--card)] p-5 text-sm leading-relaxed">
       <h1 className="text-base font-semibold">{title}</h1>
       {children && <p className="mt-2 text-[var(--muted)]">{children}</p>}
     </div>
@@ -243,10 +269,10 @@ function Chips<T extends string>({
         <button
           key={key}
           onClick={() => onChange(key)}
-          className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm ${
+          className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
             value === key
               ? "bg-[var(--accent)] text-[var(--accent-text)]"
-              : "bg-[var(--card)] text-[var(--text)]"
+              : "bg-[var(--card)] text-[var(--muted)]"
           }`}
         >
           {label}
@@ -326,11 +352,16 @@ function OrdersTab({ onDenied }: { onDenied: () => void }) {
       ) : !data?.length ? (
         <Hint>Замовлень немає</Hint>
       ) : (
-        <ul className="space-y-3 px-4">
-          {data.map((o) => (
-            <OrderCard key={o.id} order={o} onStatus={(s) => setStatus(o, s)} />
-          ))}
-        </ul>
+        <>
+          <p className="px-5 pb-2 text-xs font-medium uppercase tracking-wider text-[var(--muted)]">
+            {data.length} {plural(data.length, "замовлення", "замовлення", "замовлень")}
+          </p>
+          <ul className="space-y-3 px-4">
+            {data.map((o) => (
+              <OrderCard key={o.id} order={o} onStatus={(s) => setStatus(o, s)} />
+            ))}
+          </ul>
+        </>
       )}
     </>
   );
@@ -338,72 +369,205 @@ function OrdersTab({ onDenied }: { onDenied: () => void }) {
 
 const short = (id: string) => id.slice(0, 8).toUpperCase();
 
+function plural(n: number, one: string, few: string, many: string) {
+  const d = n % 10;
+  const dd = n % 100;
+  if (d === 1 && dd !== 11) return one;
+  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
+  return many;
+}
+
+function payment(o: Order): { text: string; color?: string } {
+  if (o.payment_type === "card") {
+    if (o.status === "pending") return { text: "Картка — не оплачено", color: STATUS_COLOR.cancelled };
+    return { text: "Оплачено карткою", color: STATUS_COLOR.paid };
+  }
+  return { text: "Передзвонити клієнту", color: STATUS_COLOR.pending };
+}
+
 function OrderCard({ order: o, onStatus }: { order: Order; onStatus: (s: OrderStatus) => void }) {
-  const cardUnpaid = o.payment_type === "card" && o.status === "pending";
+  const [more, setMore] = useState(false);
   const paidMismatch = o.paid_amount !== null && Math.abs(Number(o.paid_amount) - Number(o.total)) >= 0.01;
-  const next: OrderStatus[] = ["processing", "shipped", "delivered", "cancelled"];
+  const step = NEXT_STEP[o.status];
+  const pay = payment(o);
+  const all: OrderStatus[] = ["pending", "processing", "shipped", "delivered", "cancelled"];
+  const itemCount = o.order_items.reduce((n, i) => n + i.quantity, 0);
 
   return (
-    <li className="rounded-lg bg-[var(--card)] p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="font-mono text-xs text-[var(--muted)]">
-          {short(o.id)} · {new Date(o.created_at).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
-        </span>
-        <span className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_TONE[o.status]}`}>
-          {STATUS_LABEL[o.status]}
-        </span>
-      </div>
+    <li
+      className="overflow-hidden rounded-2xl bg-[var(--card)] shadow-sm"
+      style={{ borderLeft: `4px solid ${STATUS_COLOR[o.status]}` }}
+    >
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[17px] font-semibold leading-tight">{o.customer_name}</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              №{short(o.id)} ·{" "}
+              {new Date(o.created_at).toLocaleString("uk-UA", {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </p>
+          </div>
+          <StatusBadge status={o.status} />
+        </div>
 
-      <p className="font-semibold">{o.customer_name}</p>
-      <a href={`tel:${o.customer_phone.replace(/[^\d+]/g, "")}`} className="text-sm text-[var(--accent)]">
-        📞 {o.customer_phone}
-      </a>
-      <p className="mt-1 text-sm text-[var(--muted)]">
-        {o.city}, {o.nova_poshta_address}
-      </p>
-
-      <ul className="my-3 space-y-1 border-y border-[var(--line)] py-2 text-sm">
-        {o.order_items.map((i) => (
-          <li key={i.id} className="flex justify-between gap-3">
-            <span>
-              {i.product?.name ?? "—"} <span className="text-[var(--muted)]">× {i.quantity}</span>
+        {/* What and how much: the first thing to check. */}
+        <div className="mt-3 rounded-xl bg-[var(--bg)] p-3">
+          <ul className="space-y-1.5 text-sm">
+            {o.order_items.map((i) => (
+              <li key={i.id} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  {i.product?.name ?? "—"}
+                  {i.quantity > 1 && <span className="font-semibold"> × {i.quantity}</span>}
+                </span>
+                <span className="shrink-0 tabular-nums text-[var(--muted)]">{uah(i.price * i.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2.5 flex items-end justify-between gap-3 border-t border-[var(--line)] pt-2.5">
+            <span className="text-xs font-semibold" style={{ color: pay.color }}>
+              {pay.text}
             </span>
-            <span className="shrink-0">{uah(i.price * i.quantity)}</span>
-          </li>
-        ))}
-      </ul>
+            <span className="text-right">
+              {itemCount > 1 && <span className="mr-1.5 text-xs text-[var(--muted)]">{itemCount} шт ·</span>}
+              <span className="text-lg font-bold tabular-nums">{uah(o.total)}</span>
+            </span>
+          </div>
+        </div>
 
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold">{uah(o.total)}</span>
-        <span className={cardUnpaid ? "text-red-600" : "text-[var(--muted)]"}>
-          {o.payment_type === "card" ? (cardUnpaid ? "💳 картка не оплачена" : "💳 картка") : "📞 зворотній дзвінок"}
-        </span>
-      </div>
-      {paidMismatch && (
-        <p className="mt-1 text-sm font-medium text-red-600">
-          Сплачено {uah(Number(o.paid_amount))} — не відправляйте, перевірте платіж
-        </p>
-      )}
-      {o.notes && <p className="mt-2 rounded bg-[var(--bg)] p-2 text-sm">📝 {o.notes}</p>}
+        {paidMismatch && (
+          <p className="mt-2 rounded-xl p-2.5 text-sm font-medium" style={{ color: STATUS_COLOR.cancelled, background: `color-mix(in srgb, ${STATUS_COLOR.cancelled} 14%, transparent)` }}>
+            ⚠️ Сплачено {uah(Number(o.paid_amount))}, а не {uah(o.total)}. Не відправляйте, перевірте платіж.
+          </p>
+        )}
 
-      <div className="mt-3 grid grid-cols-4 gap-1.5">
-        {next.map((s) => (
-          <button
-            key={s}
-            onClick={() => onStatus(s)}
-            className={`rounded py-2 text-xs font-medium ${
-              o.status === s
-                ? "bg-[var(--accent)] text-[var(--accent-text)]"
-                : s === "cancelled"
-                  ? "bg-[var(--bg)] text-red-600"
-                  : "bg-[var(--bg)] text-[var(--text)]"
-            }`}
+        <div className="mt-3 space-y-2 text-sm">
+          <a
+            href={`tel:${o.customer_phone.replace(/[^\d+]/g, "")}`}
+            className="flex items-center gap-2.5 font-medium text-[var(--accent)]"
           >
-            {STATUS_LABEL[s]}
+            <IconPhone />
+            {o.customer_phone}
+          </a>
+          <p className="flex gap-2.5 text-[var(--text)]">
+            <IconPin />
+            <span>
+              <span className="font-medium">{o.city}</span>
+              <span className="text-[var(--muted)]"> · {o.nova_poshta_address}</span>
+            </span>
+          </p>
+          {o.notes && (
+            <p className="flex gap-2.5">
+              <IconNote />
+              <span className="italic">{o.notes}</span>
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* One obvious next step; every other status behind "⋯". */}
+      <div className="border-t border-[var(--line)] p-3">
+        <div className="flex gap-2">
+          {step ? (
+            <button
+              onClick={() => onStatus(step.to)}
+              className="flex-1 rounded-xl py-3 text-[15px] font-semibold text-white active:opacity-80"
+              style={{ background: STATUS_COLOR[step.to] }}
+            >
+              {step.label} →
+            </button>
+          ) : (
+            <p className="flex-1 py-3 text-center text-sm text-[var(--muted)]">
+              {o.status === "delivered" ? "Замовлення завершене" : "Замовлення скасоване"}
+            </p>
+          )}
+          <button
+            onClick={() => setMore((v) => !v)}
+            aria-label="Інший статус"
+            aria-expanded={more}
+            className={`w-12 rounded-xl text-lg font-bold ${more ? "bg-[var(--accent)] text-[var(--accent-text)]" : "bg-[var(--bg)] text-[var(--text)]"}`}
+          >
+            ⋯
           </button>
-        ))}
+        </div>
+        {more && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {all
+              .filter((s) => s !== o.status)
+              .map((s) => (
+                <button
+                  key={s}
+                  onClick={() => {
+                    setMore(false);
+                    onStatus(s);
+                  }}
+                  className="flex items-center gap-2 rounded-xl bg-[var(--bg)] px-3 py-2.5 text-left text-sm font-medium"
+                  style={s === "cancelled" ? { color: STATUS_COLOR.cancelled } : undefined}
+                >
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[s] }} />
+                  {s === "cancelled" ? "Скасувати" : STATUS_LABEL[s]}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
     </li>
+  );
+}
+
+/* Small line icons, stroke follows the text colour. */
+const svg = "h-[18px] w-[18px] shrink-0";
+function IconPhone() {
+  return (
+    <svg className={svg} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+    </svg>
+  );
+}
+function IconPin() {
+  return (
+    <svg className={`${svg} text-[var(--muted)]`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  );
+}
+function IconNote() {
+  return (
+    <svg className={`${svg} text-[var(--muted)]`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+function IconBox() {
+  return (
+    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+      <path d="m3 8 9 5 9-5M12 13v8" />
+    </svg>
+  );
+}
+function IconTag() {
+  return (
+    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z" />
+      <circle cx="7" cy="7" r="1.5" />
+    </svg>
+  );
+}
+
+function Pill({ color, children }: { color: string; children: React.ReactNode }) {
+  return (
+    <span
+      className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+      style={{ color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -451,7 +615,7 @@ function ProductsTab({ onOpen, onDenied }: { onOpen: (id: string) => void; onDen
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Пошук товару"
-          className="w-full rounded-lg bg-[var(--card)] px-3.5 py-2.5 text-base outline-none placeholder:text-[var(--muted)]"
+          className="w-full rounded-xl bg-[var(--card)] px-4 py-3 text-base shadow-sm outline-none placeholder:text-[var(--muted)]"
         />
       </div>
       <Chips value={filter} options={PRODUCT_FILTERS} onChange={setFilter} />
@@ -467,7 +631,7 @@ function ProductsTab({ onOpen, onDenied }: { onOpen: (id: string) => void; onDen
       ) : !shown.length ? (
         <Hint>Нічого не знайдено</Hint>
       ) : (
-        <ul className="mx-4 divide-y divide-[var(--line)] overflow-hidden rounded-lg bg-[var(--card)]">
+        <ul className="mx-4 divide-y divide-[var(--line)] overflow-hidden rounded-2xl bg-[var(--card)] shadow-sm">
           {shown.map((p) => (
             <li key={p.id}>
               <button onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 p-3 text-left">
@@ -479,14 +643,14 @@ function ProductsTab({ onOpen, onDenied }: { onOpen: (id: string) => void; onDen
                     width={56}
                     height={56}
                     sizes="56px"
-                    className="h-14 w-14 shrink-0 rounded bg-white object-contain"
+                    className="h-14 w-14 shrink-0 rounded-xl bg-white object-contain"
                   />
                 ) : (
-                  <span className="h-14 w-14 shrink-0 rounded bg-[var(--bg)]" />
+                  <span className="h-14 w-14 shrink-0 rounded-xl bg-[var(--bg)]" />
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-sm font-medium">{p.name}</span>
-                  <span className="mt-0.5 block text-sm">
+                  <span className="mt-0.5 block text-sm font-semibold tabular-nums">
                     {uah(p.price)}
                     {p.compare_price != null && (
                       <span className="ml-1.5 text-xs text-[var(--muted)] line-through">{uah(p.compare_price)}</span>
@@ -495,9 +659,9 @@ function ProductsTab({ onOpen, onDenied }: { onOpen: (id: string) => void; onDen
                 </span>
                 {/* Only the exceptions are marked; most products are in stock. */}
                 {p.is_coming_soon ? (
-                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800">скоро</span>
+                  <Pill color={STATUS_COLOR.pending}>скоро</Pill>
                 ) : !p.in_stock ? (
-                  <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[11px] text-red-700">немає</span>
+                  <Pill color={STATUS_COLOR.cancelled}>немає</Pill>
                 ) : null}
               </button>
             </li>
@@ -704,7 +868,7 @@ function ProductEditor({ id, onClose, onDenied }: { id: string; onClose: () => v
         <div className="flex gap-2 overflow-x-auto pb-1">
           {form.images.map((src, i) => (
             <div key={src} className="relative shrink-0">
-              <Image src={src} alt="" width={96} height={96} sizes="96px" className="h-24 w-24 rounded bg-white object-contain" />
+              <Image src={src} alt="" width={96} height={96} sizes="96px" className="h-24 w-24 rounded-xl bg-white object-contain" />
               {i === 0 && (
                 <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">головне</span>
               )}
@@ -730,7 +894,7 @@ function ProductEditor({ id, onClose, onDenied }: { id: string; onClose: () => v
               </div>
             </div>
           ))}
-          <label className="flex h-24 w-24 shrink-0 cursor-pointer flex-col items-center justify-center rounded border border-dashed border-[var(--line)] text-xs text-[var(--muted)]">
+          <label className="flex h-24 w-24 shrink-0 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--line)] text-xs text-[var(--muted)]">
             {uploading ? "Завантаження…" : (
               <>
                 <span className="text-2xl leading-none">＋</span>фото
@@ -802,7 +966,7 @@ function ProductEditor({ id, onClose, onDenied }: { id: string; onClose: () => v
         <button
           onClick={save}
           disabled={!dirty || saving || uploading}
-          className="w-full rounded-lg bg-[var(--accent)] py-3 text-base font-semibold text-[var(--accent-text)] disabled:opacity-40"
+          className="w-full rounded-xl bg-[var(--accent)] py-3.5 text-base font-semibold text-[var(--accent-text)] disabled:opacity-40"
         >
           {saving ? "Зберігаю…" : dirty ? "Зберегти" : "Збережено"}
         </button>
@@ -812,11 +976,11 @@ function ProductEditor({ id, onClose, onDenied }: { id: string; onClose: () => v
 }
 
 const inputCls =
-  "w-full rounded-md border border-[var(--line)] bg-[var(--card)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mx-4 mt-4 space-y-3 rounded-lg bg-[var(--card)] p-4">
+    <section className="mx-4 mt-4 space-y-3 rounded-2xl bg-[var(--card)] p-4 shadow-sm">
       <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{title}</h2>
       {children}
     </section>
