@@ -585,7 +585,7 @@ type Summary = { orders: number; revenue: number; avg: number; cancelled: number
 type Stats = {
   days: number;
   current: Summary;
-  previous: Summary;
+  previous: Summary | null;
   series: { day: string; orders: number; revenue: number }[];
   top: { name: string; qty: number; revenue: number }[];
   attention: { callback: number; unpaidCard: number; toProcess: number; shipped: number };
@@ -595,6 +595,7 @@ const STATS_PERIODS = [
   ["1", "Сьогодні"],
   ["7", "7 днів"],
   ["30", "30 днів"],
+  ["0", "Весь час"],
 ] as const;
 type StatsPeriod = (typeof STATS_PERIODS)[number][0];
 
@@ -651,19 +652,23 @@ function Delta({ now, before }: { now: number; before: number }) {
 function RevenueCard({ data }: { data: Stats }) {
   const { current: c, previous: p, series, days } = data;
   const max = Math.max(1, ...series.map((d) => d.revenue));
+  const allTime = days === 0;
   const prevLabel = days === 1 ? "вчора" : `попередні ${days} днів`;
+  // Day buckets are YYYY-MM-DD, month buckets (all time) YYYY-MM.
   const fmtDay = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString("uk-UA", { day: "numeric", month: "short", timeZone: "UTC" });
+    d.length === 7
+      ? new Date(`${d}-15T12:00:00Z`).toLocaleDateString("uk-UA", { month: "short", year: "numeric", timeZone: "UTC" })
+      : new Date(`${d}T12:00:00Z`).toLocaleDateString("uk-UA", { day: "numeric", month: "short", timeZone: "UTC" });
 
   return (
     <section className={cardCls}>
       <CardTitle>Виручка</CardTitle>
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-bold tabular-nums">{uah(Math.round(c.revenue))}</span>
-        <Delta now={c.revenue} before={p.revenue} />
+        {p && <Delta now={c.revenue} before={p.revenue} />}
       </div>
       <p className="mt-1 text-xs text-[var(--muted)]">
-        {prevLabel}: {uah(Math.round(p.revenue))}
+        {p ? `${prevLabel}: ${uah(Math.round(p.revenue))}` : `з ${fmtDay(series[0]?.day ?? "")} · по місяцях`}
       </p>
 
       {series.length > 1 && (
@@ -683,7 +688,7 @@ function RevenueCard({ data }: { data: Stats }) {
           </div>
           <div className="mt-1.5 flex justify-between text-[11px] text-[var(--muted)]">
             <span>{fmtDay(series[0].day)}</span>
-            <span>сьогодні</span>
+            <span>{allTime ? "цей місяць" : "сьогодні"}</span>
           </div>
         </div>
       )}

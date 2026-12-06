@@ -31,16 +31,18 @@ export async function GET(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
 
   const raw = Number(req.nextUrl.searchParams.get("days"));
-  const days = [1, 7, 30].includes(raw) ? raw : 7;
+  // 0 = all time: no previous period, bars by month.
+  const days = [0, 1, 7, 30].includes(raw) ? raw : 7;
+  const allTime = days === 0;
 
+  let ordersQuery = auth.db
+    .from("orders")
+    .select("id,total,status,payment_type,created_at")
+    .order("created_at", { ascending: true });
   // Two periods back, for "compared with the previous period".
-  const since = new Date(Date.now() - (days * 2 + 1) * 86_400_000).toISOString();
+  if (!allTime) ordersQuery = ordersQuery.gte("created_at", new Date(Date.now() - (days * 2 + 1) * 86_400_000).toISOString());
   const [ordersRes, openRes] = await Promise.all([
-    auth.db
-      .from("orders")
-      .select("id,total,status,payment_type,created_at")
-      .gte("created_at", since)
-      .order("created_at", { ascending: true }),
+    ordersQuery,
     auth.db.from("orders").select("status,payment_type").in("status", ["pending", "paid", "processing", "shipped"]),
   ]);
   if (ordersRes.error || openRes.error) {
@@ -48,14 +50,32 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 
-  const both = lastDays(days * 2);
-  const current = new Set(both.slice(-days));
-  const previous = new Set(both.slice(0, -days));
-
   const orders = (ordersRes.data ?? []) as OrderRow[];
   const withDay = orders.map((o) => ({ ...o, day: dayKey(new Date(o.created_at)) }));
-  const cur = withDay.filter((o) => current.has(o.day));
-  const prev = withDay.filter((o) => previous.has(o.day));
+
+  let cur = withDay;
+  let prev: typeof withDay | null = null;
+  let buckets: { key: string; match: (day: string) => boolean }[];
+  if (allTime) {
+    // Calendar months from the first order to this one.
+    const months: string[] = [];
+    const first = withDay[0]?.day.slice(0, 7) ?? dayKey(new Date()).slice(0, 7);
+    const last = dayKey(new Date()).slice(0, 7);
+    let [y, m] = first.split("-").map(Number);
+    for (let key = first; key <= last; ) {
+      months.push(key);
+      if (++m > 12) [y, m] = [y + 1, 1];
+      key = `${y}-${String(m).padStart(2, "0")}`;
+    }
+    buckets = months.map((key) => ({ key, match: (day: string) => day.startsWith(key) }));
+  } else {
+    const both = lastDays(days * 2);
+    const current = new Set(both.slice(-days));
+    const previous = new Set(both.slice(0, -days));
+    cur = withDay.filter((o) => current.has(o.day));
+    prev = withDay.filter((o) => previous.has(o.day));
+    buckets = [...current].map((key) => ({ key, match: (day: string) => day === key }));
+  }
 
   const summarize = (rows: typeof cur) => {
     const earned = rows.filter((o) => isRevenue(o.status));
@@ -70,10 +90,10 @@ export async function GET(req: NextRequest) {
     };
   };
 
-  const series = [...current].map((day) => {
-    const rows = cur.filter((o) => o.day === day);
+  const series = buckets.map(({ key, match }) => {
+    const rows = cur.filter((o) => match(o.day));
     return {
-      day,
+      day: key,
       orders: rows.filter((o) => o.status !== "cancelled").length,
       revenue: rows.filter((o) => isRevenue(o.status)).reduce((s, o) => s + Number(o.total), 0),
     };
@@ -109,7 +129,7 @@ export async function GET(req: NextRequest) {
   };
 
   return NextResponse.json(
-    { days, current: summarize(cur), previous: summarize(prev), series, top, attention },
+    { days, current: summarize(cur), previous: prev ? summarize(prev) : null, series, top, attention },
     NO_STORE
   );
 }
