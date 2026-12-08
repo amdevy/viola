@@ -41,6 +41,14 @@ export function parseOrderCallback(data: unknown): { action: OrderAction; orderI
   return { action: m[1] as OrderAction, orderId: m[2] };
 }
 
+/**
+ * Opens the Mini App from any chat, the shop group included. A `web_app`
+ * button only works in a private chat with the bot, so order messages carry a
+ * plain t.me link instead; it needs the Mini App enabled for the bot in
+ * BotFather (Bot Settings → Configure Mini App → https://<site>/tg).
+ */
+export const MINI_APP_LINK = process.env.TELEGRAM_MINI_APP_LINK ?? "https://t.me/Viola_Order_Bot?startapp";
+
 export function orderKeyboard(orderId: string, current?: OrderStatus | null): InlineKeyboard {
   const btn = (label: string, action: OrderAction, status?: OrderStatus) => ({
     text: status && status === current ? `• ${label}` : label,
@@ -50,6 +58,7 @@ export function orderKeyboard(orderId: string, current?: OrderStatus | null): In
     inline_keyboard: [
       [btn("🔄 В обробці", "p", "processing"), btn("📦 Відправлено", "s", "shipped")],
       [btn("✅ Доставлено", "d", "delivered"), btn("❌ Скасувати", "x", "cancelled")],
+      [{ text: "📱 Адмінка", url: MINI_APP_LINK }],
     ],
   };
 }

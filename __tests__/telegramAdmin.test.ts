@@ -59,6 +59,7 @@ describe("order buttons", () => {
   it("fits Telegram's 64-byte callback_data limit and round-trips", () => {
     for (const row of orderKeyboard(ORDER, "paid").inline_keyboard) {
       for (const b of row) {
+        if (b.url) continue; // the "Адмінка" link row carries no callback
         expect(Buffer.byteLength(b.callback_data!)).toBeLessThanOrEqual(64);
         expect(parseOrderCallback(b.callback_data)?.orderId).toBe(ORDER);
       }
